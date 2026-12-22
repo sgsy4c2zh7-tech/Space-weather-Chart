@@ -1,0 +1,73 @@
+name: Generate and deploy SWIFT-CHART
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - "tests/**"
+      - "web/**"
+      - ".github/workflows/weather-chart.yml"
+  schedule:
+    - cron: "20,50 6 * * *" # 15:20, 15:50 JST
+    - cron: "20 7 * * *"    # 16:20 JST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: weather-chart-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test model and workbook
+        run: node --test tests/model.test.mjs
+      - name: Fetch current observations and generate workbook
+        run: node scripts/generate.mjs _site
+      - name: Verify generated workbook
+        run: |
+          python -m zipfile -t _site/latest.xlsx
+          python - <<'PY'
+          import json, zipfile, xml.etree.ElementTree as ET
+          with zipfile.ZipFile('_site/latest.xlsx') as z:
+              assert z.testzip() is None
+              assert 'xl/workbook.xml' in z.namelist()
+              for name in z.namelist():
+                  if name.endswith(('.xml','.rels','.vml')):
+                      ET.fromstring(z.read(name))
+          chart=json.load(open('_site/latest.json'))
+          assert len(chart['rows'])==8 and all(len(row)==13 for row in chart['rows'])
+          PY
+      - name: Archive generated Excel for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: SWIFT-CHART
+          path: _site/latest.xlsx
+          retention-days: 30
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
