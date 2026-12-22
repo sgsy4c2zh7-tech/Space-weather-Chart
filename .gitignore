@@ -1,0 +1,6 @@
+_site/
+node_modules/
+*.xlsx
+.swift-chart-cache/
+__pycache__/
+*.pyc

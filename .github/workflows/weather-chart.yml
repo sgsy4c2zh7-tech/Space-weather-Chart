@@ -25,12 +25,27 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install image-analysis tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y tesseract-ocr
+          python -m pip install Pillow numpy
+      - name: Restore prior dated image readings
+        uses: actions/cache@v4
+        with:
+          path: .swift-chart-cache
+          key: swift-chart-image-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            swift-chart-image-v2-
       - name: Test model and workbook
         run: node --test tests/model.test.mjs
       - name: Fetch current observations and generate workbook
@@ -43,6 +58,11 @@ jobs:
           with zipfile.ZipFile('_site/latest.xlsx') as z:
               assert z.testzip() is None
               assert 'xl/workbook.xml' in z.namelist()
+              ns={'s':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+              chart_sheet=ET.fromstring(z.read('xl/worksheets/sheet1.xml'))
+              assert len(chart_sheet.findall('s:mergeCells/s:mergeCell',ns))==29
+              assert chart_sheet.find('s:sheetData/s:row/s:c[@r="A1"]',ns) is not None
+              assert 'xl/theme/theme1.xml' in z.namelist()
               for name in z.namelist():
                   if name.endswith(('.xml','.rels','.vml')):
                       ET.fromstring(z.read(name))
