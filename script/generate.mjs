@@ -1,0 +1,21 @@
+import {mkdir,writeFile,copyFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {acquire,model,defaultDate} from '../src/model.mjs';
+import {makeXlsx} from '../src/excel.mjs';
+
+const date=defaultDate(),out=resolve(process.argv[2]||'_site');
+if(out===resolve('.') || out===resolve('/'))throw Error('Choose a separate output directory');
+const data=await acquire(date);
+const m=model(date,data);
+const successes=m.sources.filter(x=>x.ok).length;
+if(!successes)throw Error('All space-weather data sources failed; previous Pages deployment will be retained');
+if(m.rows.length!==8||m.rows.some(r=>r.length!==13)||m.impacts.length!==8)throw Error('Unexpected chart dimensions');
+await mkdir(out,{recursive:true});
+await copyFile(new URL('../web/index.html',import.meta.url),resolve(out,'index.html'));
+await writeFile(resolve(out,'latest.json'),JSON.stringify(m,null,2));
+const xlsx=makeXlsx(m);
+if(xlsx[0]!==80||xlsx[1]!==75)throw Error('Invalid workbook ZIP signature');
+await writeFile(resolve(out,'latest.xlsx'),xlsx);
+await writeFile(resolve(out,'SWIFT_Weather_Chart_'+date+'.xlsx'),xlsx);
+await writeFile(resolve(out,'.nojekyll'),'');
+console.log('基準日: '+date+' | 取得: '+successes+'/'+m.sources.length+' | 要確認: '+m.rows.flat().filter(x=>x.level===null).length+' / 104 | XLSX: '+xlsx.byteLength+' bytes');
