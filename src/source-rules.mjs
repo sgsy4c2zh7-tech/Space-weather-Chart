@@ -88,7 +88,7 @@ export function imagePhenomenon(data,p,key){
  let known=sub.filter(x=>x.level!==null),level=known.length?Math.max(...known.map(x=>x.level)):null,full=covers(sub,p,step);
  let detail=combineIntervals(sub,x=>key==='kakioka'?'K='+x.k:x.level===2?'Extreme':'High');
  if(!full&&!(level>0))level=null;
- if(level===null)return item(null,'画像未取得・未確定または対象期間不足。'+(detail||''),urls[key]);
+ if(level===null)return item(null,(data[key]?.error?'画像取得・読取エラー：'+data[key].error+'。':'画像の観測期間不足・速報未確定。')+(detail||''),urls[key]);
  return item(level,(detail||'画像上で基準超過なし')+(full?'':'／一部未確定・欠測（検出分のみ）'),urls[key],key==='kakioka'?{k:Math.max(...known.map(x=>x.k??0))}:{})
 }
 export function ionStorm(data,p,polarity){
@@ -97,7 +97,7 @@ export function ionStorm(data,p,polarity){
  let full=covers(all[0],p,3*H,4)&&covers(all[1],p,3*H,5);
  if(!full&&!(lev>0))lev=null;
  let detail=combineIntervals(all.flat(),x=>x.region+' '+polarity+(x.level+1));
- return item(lev,detail?detail+(full?'':'／一部未確定・欠測'):lev===0?'両方のI-scale図で'+polarity+'2/3なし':'両方のI-scale図の時刻・表示を完全には確認できず',keys.map(k=>urls[k]).join(' | '))
+ return item(lev,detail?detail+(full?'':'／一部未確定・欠測'):lev===0?'両方のI-scale図で'+polarity+'2/3なし':'両方のI-scale図の時刻・表示を完全には確認できず'+keys.filter(k=>data[k]?.error).map(k=>'／'+k+': '+data[k].error).join(''),keys.map(k=>urls[k]).join(' | '))
 }
 export function dellinger(data,p){
  let records=dellingerEvents(data),events=records.filter(x=>!x.quiet&&clip(x,p)),cover=records.filter(x=>x.quiet).sort((a,b)=>a.start-b.start);let left=p.start;

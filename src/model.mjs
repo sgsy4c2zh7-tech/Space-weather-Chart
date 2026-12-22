@@ -29,6 +29,15 @@ async function fetchOne(key,url){
  try{const r=await fetch(url,{signal:AbortSignal.timeout(17000),headers:{Accept:'application/json, text/plain, */*'}});if(!r.ok)throw Error('HTTP '+r.status);const data=key==='indices'||key==='daily'?await r.text():await r.json();if(data?.error)throw Error('NICT '+(data.error.code||'error'));return {ok:true,data,url}}
  catch(e){return {ok:false,data:null,url,error:String(e.message||e).slice(0,160)}}
 }
+export async function refreshForecast(data,cut,{attempts=4,delayMs=30000}={}){
+ // Wait briefly for publication of today's 15:00 JST issue; never replace it with yesterday's.
+ for(let i=0;i<attempts&&parseTime(data.forecast?.data?.datetime_from)!==cut&&Date.now()>=cut&&Date.now()<cut+2*H;i++){
+  console.log('NICT 15:00 JST forecast not yet available; retry '+(i+1)+'/'+attempts);
+  await new Promise(r=>setTimeout(r,delayMs));
+  const next=await fetchOne('forecast',urls.forecast);
+  if(next.ok||!data.forecast?.ok)data.forecast=next;
+ }
+}
 export async function acquire(date){const t=midnight(date);const keys=['flare','radio','proton','e1','e2','kp','forecast','current','report','indices'];
  const out=Object.fromEntries(await Promise.all(keys.map(async k=>[k,await fetchOne(k,urls[k])])));
  const hek=new URL('https://www.lmsal.com/hek/her');for(const [k,v] of Object.entries({cmd:'search',type:'column',event_type:'FL',event_starttime:new Date(t-5*D).toISOString().slice(0,19),event_endtime:new Date(t+15*H).toISOString().slice(0,19),event_coordsys:'helioprojective',x1:-1200,x2:1200,y1:-1200,y2:1200,param0:'FRM_Name',op0:'=',value0:'SSW Latest Events'}))hek.searchParams.set(k,v);

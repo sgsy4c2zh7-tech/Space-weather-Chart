@@ -1,7 +1,7 @@
 """Read the public NICT source plots directly via HTTPS, with geometry and timestamp checks.
 No image/OCR content is uploaded to third parties. Nonconforming layouts fail closed.
 """
-import argparse, concurrent.futures as cf, datetime as dt, hashlib, io, json, re, subprocess, sys, urllib.request
+import argparse, concurrent.futures as cf, datetime as dt, hashlib, io, json, os, re, subprocess, sys, threading, urllib.request
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -22,9 +22,15 @@ def fetch_image(url):
  b=get(url);im=Image.open(io.BytesIO(b));im.load()
  if im.width*im.height>10_000_000:raise ValueError('image dimensions')
  return im.convert('RGB'), hashlib.sha256(b).hexdigest()
+_OCR_SLOTS=threading.BoundedSemaphore(2)
 def ocr(im,psm=7,whitelist=None):
  buf=io.BytesIO();im.save(buf,format='PNG')
- r=subprocess.run(['tesseract','stdin','stdout','--psm',str(psm)]+(['-c','tessedit_char_whitelist='+whitelist] if whitelist else []),input=buf.getvalue(),capture_output=True,timeout=15)
+ cmd=['tesseract','stdin','stdout','--psm',str(psm)]+(['-c','tessedit_char_whitelist='+whitelist] if whitelist else [])
+ # On shared runners, avoid several multi-threaded Tesseract processes competing for CPU.
+ env={**os.environ,'OMP_THREAD_LIMIT':'1','OMP_NUM_THREADS':'1'}
+ with _OCR_SLOTS:
+  try:r=subprocess.run(cmd,input=buf.getvalue(),capture_output=True,timeout=45,env=env,check=True)
+  except subprocess.TimeoutExpired:r=subprocess.run(cmd,input=buf.getvalue(),capture_output=True,timeout=75,env=env,check=True)
  return r.stdout.decode(errors='replace').strip()
 def entry(t,step,level,**extra):return dict(start=stamp(t),end=stamp(t+step),level=level,**extra)
 def record(url,im,h,data):return dict(ok=True,url=url,data=dict(**data,sha256=h,imageSize=list(im.size)))

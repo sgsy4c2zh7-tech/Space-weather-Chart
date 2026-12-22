@@ -2,7 +2,7 @@ import {mkdir,writeFile,copyFile,readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {acquire,model,defaultDate} from '../src/model.mjs';
+import {acquire,refreshForecast,model,defaultDate} from '../src/model.mjs';
 import {ionogramTimes} from '../src/source-rules.mjs';
 import {makeXlsx} from '../src/excel.mjs';
 
@@ -11,6 +11,7 @@ if(out===resolve('.') || out===resolve('/'))throw Error('Choose a separate outpu
 const cut=Date.parse(date+'T15:00:00+09:00');
 const retentionDays=10, oldest=cut-retentionDays*86400000;
 const data=await acquire(date);
+const forecastReady=refreshForecast(data,cut);
 const cacheDir=resolve('.swift-chart-cache'),cacheFile=resolve(cacheDir,'image-evidence.json');
 let prev={};try{prev=JSON.parse(await readFile(cacheFile,'utf8'))}catch{}
 let images={};try{
@@ -37,6 +38,7 @@ for(const k of ['kakioka','electronPlot','fof2Plot','tecPlot','icaoMaps']){
 if(images.ionograms)data.ionograms=images.ionograms;
 await mkdir(cacheDir,{recursive:true});
 await writeFile(cacheFile,JSON.stringify(Object.fromEntries(['kakioka','electronPlot','fof2Plot','tecPlot','icaoMaps'].map(k=>[k,{url:data[k].url,data:{records:data[k].data.records}}]))));
+await forecastReady;
 const m=model(date,data);
 const successes=m.sources.filter(x=>x.ok).length;
 if(!successes)throw Error('All space-weather data sources failed; previous Pages deployment will be retained');

@@ -9,7 +9,7 @@ on:
       - "web/**"
       - ".github/workflows/weather-chart.yml"
   schedule:
-    - cron: "20,50 6 * * *" # 15:20, 15:50 JST
+    - cron: "20,30,50 6 * * *" # 15:20, 15:30, 15:50 JST
     - cron: "20 7 * * *"    # 16:20 JST
   workflow_dispatch:
 
