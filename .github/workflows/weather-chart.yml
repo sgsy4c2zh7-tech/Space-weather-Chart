@@ -69,12 +69,21 @@ jobs:
           chart=json.load(open('_site/latest.json'))
           assert len(chart['rows'])==8 and all(len(row)==13 for row in chart['rows'])
           PY
-      - name: Archive generated Excel for 30 days
+      - name: Archive generated Excel for 10 days
         uses: actions/upload-artifact@v4
         with:
           name: SWIFT-CHART
           path: _site/latest.xlsx
-          retention-days: 30
+          retention-days: 10
+      - name: Archive source and chart data for 10 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: SWIFT-CHART-data
+          path: |
+            _archive/source-data.json
+            _site/latest.json
+          retention-days: 10
+          if-no-files-found: error
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact

@@ -4,3 +4,4 @@ node_modules/
 .swift-chart-cache/
 __pycache__/
 *.pyc
+_archive/

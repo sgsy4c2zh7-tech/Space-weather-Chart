@@ -9,6 +9,7 @@ import {makeXlsx} from '../src/excel.mjs';
 const date=process.env.CHART_DATE||defaultDate(),out=resolve(process.argv[2]||'_site');
 if(out===resolve('.') || out===resolve('/'))throw Error('Choose a separate output directory');
 const cut=Date.parse(date+'T15:00:00+09:00');
+const retentionDays=10, oldest=cut-retentionDays*86400000;
 const data=await acquire(date);
 const cacheDir=resolve('.swift-chart-cache'),cacheFile=resolve(cacheDir,'image-evidence.json');
 let prev={};try{prev=JSON.parse(await readFile(cacheFile,'utf8'))}catch{}
@@ -26,8 +27,8 @@ let images={};try{
 for(const k of ['kakioka','electronPlot','fof2Plot','tecPlot','icaoMaps']){
  const old=prev[k]?.data?.records||[],fresh=images[k]?.data?.records||[];
  const key=r=>[r.start,r.end,r.panel??'',r.polarity??''].join('|');
- const map=new Map(old.filter(x=>x.end>=cut-7*86400000&&x.start<cut).map(x=>[key(x),x]));
- for(const r of fresh){if(r.start>=cut||r.end<cut-7*86400000)continue;const prior=map.get(key(r));if(r.level!==null||!prior||prior.level===null)map.set(key(r),r)}
+ const map=new Map(old.filter(x=>x.end>oldest&&x.start<cut).map(x=>[key(x),x]));
+ for(const r of fresh){if(r.start>=cut||r.end<=oldest)continue;const prior=map.get(key(r));if(r.level!==null||!prior||prior.level===null)map.set(key(r),r)}
  let img=images[k]||{ok:false,url:prev[k]?.url||'',error:'画像読取処理未実行',data:{}};
  img.data={...(img.data||{}),records:[...map.values()]};
  if(old.length&&!img.ok)img.error=(img.error||'')+'／既取得の時刻付き判定を使用';
@@ -48,4 +49,8 @@ if(xlsx[0]!==80||xlsx[1]!==75)throw Error('Invalid workbook ZIP signature');
 await writeFile(resolve(out,'latest.xlsx'),xlsx);
 await writeFile(resolve(out,'SWIFT_Weather_Chart_'+date+'.xlsx'),xlsx);
 await writeFile(resolve(out,'.nojekyll'),'');
+// Archive the retrieved public source data, separate from the Pages publication.
+const archiveDir=resolve('_archive');
+await mkdir(archiveDir,{recursive:true});
+await writeFile(resolve(archiveDir,'source-data.json'),JSON.stringify({date,cut,generatedAt:new Date().toISOString(),retentionDays,sources:data}));
 console.log('基準日: '+date+' | 取得: '+successes+'/'+m.sources.length+' | 要確認: '+m.rows.flat().filter(x=>x.level===null).length+' / 104 | XLSX: '+xlsx.byteLength+' bytes');
